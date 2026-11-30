@@ -1,0 +1,83 @@
+name: Akylduu Akcha poster
+
+on:
+  schedule:
+    # GitHub cron is UTC. Owner is in Kyrgyzstan (UTC+6), so KGT = UTC + 6h.
+    - cron: "0 3 * * *"    # 09:00 KGT — news
+    - cron: "0 6 * * *"    # 12:00 KGT — story
+    - cron: "0 9 * * *"    # 15:00 KGT — quote
+    - cron: "0 12 * * *"   # 18:00 KGT — lesson
+    - cron: "0 15 * * *"   # 21:00 KGT — news
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Post mode for a manual run"
+        required: false
+        default: "quote"
+        type: choice
+        options: [quote, story, lesson, news]
+
+# Only one run at a time; let a run finish rather than cancelling it.
+concurrency:
+  group: akylduu-poster
+  cancel-in-progress: false
+
+permissions:
+  contents: write   # to commit the rotation-state file back
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies + Cyrillic fonts
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq fonts-dejavu-core
+
+      - name: Choose post mode
+        id: pick
+        env:
+          SCHED: ${{ github.event.schedule }}
+          DISPATCH_MODE: ${{ github.event.inputs.mode }}
+        run: |
+          case "$SCHED" in
+            "0 3 * * *")  M=news ;;
+            "0 6 * * *")  M=story ;;
+            "0 9 * * *")  M=quote ;;
+            "0 12 * * *") M=lesson ;;
+            "0 15 * * *") M=news ;;
+            *)            M="${DISPATCH_MODE:-quote}" ;;
+          esac
+          echo "mode=$M" >> "$GITHUB_OUTPUT"
+          echo "Posting mode: $M"
+
+      - name: Publish post
+        env:
+          MAKE_WEBHOOK_URL: ${{ secrets.MAKE_WEBHOOK_URL }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          TAVILY_API_KEY: ${{ secrets.TAVILY_API_KEY }}
+          # Optional — only used once Threads is set up; empty = skipped.
+          THREADS_TOKEN: ${{ secrets.THREADS_TOKEN }}
+          THREADS_USER_ID: ${{ secrets.THREADS_USER_ID }}
+        run: python akylduu_poster.py "${{ steps.pick.outputs.mode }}"
+
+      - name: Persist rotation state
+        if: always()
+        run: |
+          if [ -n "$(git status --porcelain .used.json)" ]; then
+            git config user.name "akylduu-bot"
+            git config user.email "akylduu-bot@users.noreply.github.com"
+            git add .used.json
+            git commit -m "chore: rotation state [skip ci]"
+            git push
+          else
+            echo "No rotation-state change to commit."
+          fi
