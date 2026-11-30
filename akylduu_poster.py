@@ -256,10 +256,10 @@ def _up_0x0(path):
     return _multipart("https://0x0.st", path, "file")
 
 
-def _up_tmpfiles(path):
-    resp = _multipart("https://tmpfiles.org/api/v1/upload", path, "file")
-    u = (json.loads(resp).get("data") or {}).get("url", "")
-    return u.replace("tmpfiles.org/", "tmpfiles.org/dl/", 1) if u else ""
+def _up_uguu(path):
+    resp = _multipart("https://uguu.se/upload.php", path, "files[]")
+    files = (json.loads(resp).get("files") or [])
+    return files[0].get("url", "") if files else ""
 
 
 def _up_catbox(path):
@@ -267,21 +267,39 @@ def _up_catbox(path):
                       extra={"reqtype": "fileupload"})
 
 
+def _serves_image(url):
+    """True only if the URL actually returns image bytes (not an HTML landing page).
+    Instagram rejects non-image URLs, which would fail the IG module and could auto-
+    deactivate the Make scenario — so we never hand such a URL to Make."""
+    try:
+        req = urllib.request.Request(url, method="GET")
+        req.add_header("User-Agent", "akylduu-poster/1.0")
+        with urllib.request.urlopen(req, timeout=30, context=_SSL) as r:
+            return (r.headers.get("Content-Type") or "").lower().startswith("image/")
+    except Exception:
+        return False
+
+
 def _upload_image(path):
-    """Host the card on the first image service that accepts it → public URL.
-    catbox blocks datacenter IPs (HTTP 412) so the cloud relies on imgbb / 0x0.st /
-    tmpfiles; catbox still works from the owner's PC. imgbb (if IMGBB_API_KEY set) is
-    preferred — a clean, permanent URL."""
+    """Host the card on the first service that returns a real IMAGE URL → public URL.
+    catbox blocks datacenter IPs (HTTP 412), so the cloud relies on imgbb / 0x0.st /
+    uguu; catbox still works from the owner's PC. imgbb (if IMGBB_API_KEY is set) is
+    preferred — a clean, permanent URL. Each candidate is verified to actually serve
+    image bytes before it's accepted, so a host that returns an HTML page is skipped."""
     for name, fn in [("imgbb", _up_imgbb), ("0x0.st", _up_0x0),
-                     ("tmpfiles", _up_tmpfiles), ("catbox", _up_catbox)]:
+                     ("uguu", _up_uguu), ("catbox", _up_catbox)]:
         try:
             url = (fn(path) or "").strip()
         except Exception as e:
             log(f"  upload via {name} failed: {type(e).__name__}: {str(e)[:80]}")
             continue
-        if url.startswith("http"):
-            log(f"card hosted via {name}: {url}")
-            return url
+        if not url.startswith("http"):
+            continue
+        if not _serves_image(url):
+            log(f"  {name} returned a non-image URL — skipping ({url[:60]})")
+            continue
+        log(f"card hosted via {name}: {url}")
+        return url
     return ""
 
 
