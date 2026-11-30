@@ -1,0 +1,10 @@
+# runtime / local only — never committed
+.env
+logs/
+cards/
+posted/
+queue/
+__pycache__/
+*.pyc
+# NOTE: .used.json is intentionally NOT ignored — the workflow commits it back
+# so quote/lesson rotation persists across (ephemeral) cloud runs.
