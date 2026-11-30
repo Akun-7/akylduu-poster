@@ -216,31 +216,73 @@ def _render_card(text, author, kind):
     return outp
 
 
-def _catbox_upload(path, retries=5):
-    """Upload a local image to catbox.moe (free, permanent host) → public URL."""
-    boundary = "----akylduu" + str(int(time.time()))
+def _multipart(url, path, filefield, extra=None, headers=None, filename="card.jpg"):
+    """Minimal multipart/form-data image POST. Returns the raw response text."""
+    boundary = "----akylduu" + str(int(time.time() * 1000))
     with open(path, "rb") as f:
         img = f.read()
-    pre = (f"--{boundary}\r\n"
-           'Content-Disposition: form-data; name="reqtype"\r\n\r\nfileupload\r\n'
-           f"--{boundary}\r\n"
-           'Content-Disposition: form-data; name="fileToUpload"; filename="card.jpg"\r\n'
-           "Content-Type: image/jpeg\r\n\r\n").encode("utf-8")
-    body = pre + img + f"\r\n--{boundary}--\r\n".encode("utf-8")
-    req = urllib.request.Request("https://catbox.moe/user/api.php", data=body, method="POST")
+    chunks = []
+    for k, v in (extra or {}).items():
+        chunks.append((f"--{boundary}\r\nContent-Disposition: form-data; "
+                       f'name="{k}"\r\n\r\n{v}\r\n').encode("utf-8"))
+    chunks.append((f"--{boundary}\r\n"
+                   f'Content-Disposition: form-data; name="{filefield}"; filename="{filename}"\r\n'
+                   "Content-Type: image/jpeg\r\n\r\n").encode("utf-8"))
+    body = b"".join(chunks) + img + f"\r\n--{boundary}--\r\n".encode("utf-8")
+    req = urllib.request.Request(url, data=body, method="POST")
     req.add_header("Content-Type", f"multipart/form-data; boundary={boundary}")
-    for attempt in range(1, retries + 1):
+    req.add_header("User-Agent", "akylduu-poster/1.0")
+    for k, v in (headers or {}).items():
+        req.add_header(k, v)
+    with urllib.request.urlopen(req, timeout=60, context=_SSL) as r:
+        return r.read().decode("utf-8", "replace").strip()
+
+
+def _up_imgbb(path):
+    key = os.environ.get("IMGBB_API_KEY", "").strip()
+    if not key:
+        return ""
+    import base64
+    with open(path, "rb") as f:
+        b64 = base64.b64encode(f.read()).decode()
+    data = urllib.parse.urlencode({"key": key, "image": b64}).encode("utf-8")
+    req = urllib.request.Request("https://api.imgbb.com/1/upload", data=data, method="POST")
+    req.add_header("Content-Type", "application/x-www-form-urlencoded")
+    with urllib.request.urlopen(req, timeout=60, context=_SSL) as r:
+        return (json.loads(r.read().decode("utf-8")).get("data") or {}).get("url", "")
+
+
+def _up_0x0(path):
+    return _multipart("https://0x0.st", path, "file")
+
+
+def _up_tmpfiles(path):
+    resp = _multipart("https://tmpfiles.org/api/v1/upload", path, "file")
+    u = (json.loads(resp).get("data") or {}).get("url", "")
+    return u.replace("tmpfiles.org/", "tmpfiles.org/dl/", 1) if u else ""
+
+
+def _up_catbox(path):
+    return _multipart("https://catbox.moe/user/api.php", path, "fileToUpload",
+                      extra={"reqtype": "fileupload"})
+
+
+def _upload_image(path):
+    """Host the card on the first image service that accepts it → public URL.
+    catbox blocks datacenter IPs (HTTP 412) so the cloud relies on imgbb / 0x0.st /
+    tmpfiles; catbox still works from the owner's PC. imgbb (if IMGBB_API_KEY set) is
+    preferred — a clean, permanent URL."""
+    for name, fn in [("imgbb", _up_imgbb), ("0x0.st", _up_0x0),
+                     ("tmpfiles", _up_tmpfiles), ("catbox", _up_catbox)]:
         try:
-            with urllib.request.urlopen(req, timeout=60, context=_SSL) as r:
-                url = r.read().decode("utf-8").strip()
-            return url if url.startswith("http") else ""
-        except (urllib.error.URLError, ConnectionError, TimeoutError, OSError) as e:
-            if attempt < retries:
-                log(f"  catbox net {type(e).__name__} ({attempt}/{retries}) — retry")
-                time.sleep(3 * attempt)
-                continue
-            log(f"catbox upload failed: {e}")
-            return ""
+            url = (fn(path) or "").strip()
+        except Exception as e:
+            log(f"  upload via {name} failed: {type(e).__name__}: {str(e)[:80]}")
+            continue
+        if url.startswith("http"):
+            log(f"card hosted via {name}: {url}")
+            return url
+    return ""
 
 
 def card_image_url(message, mode):
@@ -248,7 +290,7 @@ def card_image_url(message, mode):
     try:
         text, author, kind = _card_fields(message, mode)
         path = _render_card(text, author, kind)
-        url = _catbox_upload(path)
+        url = _upload_image(path)
         log(f"card image: {url or 'FAILED'}")
         return url
     except Exception as e:
