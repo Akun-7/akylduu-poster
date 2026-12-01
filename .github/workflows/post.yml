@@ -3,11 +3,12 @@ name: Akylduu Akcha poster
 on:
   schedule:
     # GitHub cron is UTC. Owner is in Kyrgyzstan (UTC+6), so KGT = UTC + 6h.
-    - cron: "0 3 * * *"    # 09:00 KGT — news
-    - cron: "0 6 * * *"    # 12:00 KGT — story
-    - cron: "0 9 * * *"    # 15:00 KGT — quote
-    - cron: "0 12 * * *"   # 18:00 KGT — lesson
-    - cron: "0 15 * * *"   # 21:00 KGT — news
+    # Minute :17 (not :00) — GitHub drops/delays on-the-hour schedules under load.
+    - cron: "17 3 * * *"    # 09:17 KGT — news
+    - cron: "17 6 * * *"    # 12:17 KGT — story
+    - cron: "17 9 * * *"    # 15:17 KGT — quote
+    - cron: "17 12 * * *"   # 18:17 KGT — lesson
+    - cron: "17 15 * * *"   # 21:17 KGT — news
   workflow_dispatch:
     inputs:
       mode:
@@ -49,12 +50,12 @@ jobs:
           DISPATCH_MODE: ${{ github.event.inputs.mode }}
         run: |
           case "$SCHED" in
-            "0 3 * * *")  M=news ;;
-            "0 6 * * *")  M=story ;;
-            "0 9 * * *")  M=quote ;;
-            "0 12 * * *") M=lesson ;;
-            "0 15 * * *") M=news ;;
-            *)            M="${DISPATCH_MODE:-quote}" ;;
+            "17 3 * * *")  M=news ;;
+            "17 6 * * *")  M=story ;;
+            "17 9 * * *")  M=quote ;;
+            "17 12 * * *") M=lesson ;;
+            "17 15 * * *") M=news ;;
+            *)             M="${DISPATCH_MODE:-quote}" ;;
           esac
           echo "mode=$M" >> "$GITHUB_OUTPUT"
           echo "Posting mode: $M"
