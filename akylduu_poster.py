@@ -238,6 +238,39 @@ def _multipart(url, path, filefield, extra=None, headers=None, filename="card.jp
         return r.read().decode("utf-8", "replace").strip()
 
 
+def _up_github_raw(path):
+    """Host the card on GitHub itself: commit it to this (public) repo and serve it via
+    raw.githubusercontent.com — which returns image/jpeg by extension, so Instagram
+    accepts it. Free, no third-party host, no signup. Works only in CI, where the repo
+    is checked out with push credentials (GITHUB_REPOSITORY set)."""
+    repo = os.environ.get("GITHUB_REPOSITORY", "").strip()
+    branch = (os.environ.get("GITHUB_REF_NAME") or "master").strip()
+    if not repo or not shutil.which("git"):
+        return ""
+    ts = int(time.time())
+    rel = f"cards/card-{ts}.jpg"
+    dst = os.path.join(HERE, rel)
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    shutil.copyfile(path, dst)
+    try:
+        subprocess.run(["git", "add", "-f", rel], cwd=HERE, check=True, capture_output=True)
+        subprocess.run(["git", "-c", "user.name=akylduu-bot",
+                        "-c", "user.email=akylduu-bot@users.noreply.github.com",
+                        "commit", "-m", f"card {ts} [skip ci]"], cwd=HERE, check=True, capture_output=True)
+        subprocess.run(["git", "push", "origin", f"HEAD:{branch}"], cwd=HERE,
+                       check=True, capture_output=True, timeout=90)
+    except Exception as e:
+        err = getattr(e, "stderr", b"") or b""
+        log(f"  github push failed: {type(e).__name__}: {err.decode('utf-8','replace')[:100]}")
+        return ""
+    url = f"https://raw.githubusercontent.com/{repo}/{branch}/{rel}"
+    for _ in range(12):           # wait for raw CDN to serve the freshly pushed file
+        if _serves_image(url):
+            return url
+        time.sleep(3)
+    return url  # push succeeded; the outer guard re-checks before it's used
+
+
 def _up_imgbb(path):
     key = os.environ.get("IMGBB_API_KEY", "").strip()
     if not key:
@@ -294,8 +327,8 @@ def _upload_image(path):
     uguu; catbox still works from the owner's PC. imgbb (if IMGBB_API_KEY is set) is
     preferred — a clean, permanent URL. Each candidate is verified to actually serve
     image bytes before it's accepted, so a host that returns an HTML page is skipped."""
-    for name, fn in [("imgbb", _up_imgbb), ("x0.at", _up_x0at),
-                     ("envs.sh", _up_envssh), ("0x0.st", _up_0x0),
+    for name, fn in [("github", _up_github_raw), ("imgbb", _up_imgbb),
+                     ("x0.at", _up_x0at), ("envs.sh", _up_envssh), ("0x0.st", _up_0x0),
                      ("uguu", _up_uguu), ("catbox", _up_catbox)]:
         try:
             url = (fn(path) or "").strip()
