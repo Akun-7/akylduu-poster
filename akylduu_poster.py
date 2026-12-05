@@ -256,6 +256,14 @@ def _up_0x0(path):
     return _multipart("https://0x0.st", path, "file")
 
 
+def _up_x0at(path):
+    return _multipart("https://x0.at", path, "file")
+
+
+def _up_envssh(path):
+    return _multipart("https://envs.sh", path, "file")
+
+
 def _up_uguu(path):
     resp = _multipart("https://uguu.se/upload.php", path, "files[]")
     files = (json.loads(resp).get("files") or [])
@@ -286,7 +294,8 @@ def _upload_image(path):
     uguu; catbox still works from the owner's PC. imgbb (if IMGBB_API_KEY is set) is
     preferred — a clean, permanent URL. Each candidate is verified to actually serve
     image bytes before it's accepted, so a host that returns an HTML page is skipped."""
-    for name, fn in [("imgbb", _up_imgbb), ("0x0.st", _up_0x0),
+    for name, fn in [("imgbb", _up_imgbb), ("x0.at", _up_x0at),
+                     ("envs.sh", _up_envssh), ("0x0.st", _up_0x0),
                      ("uguu", _up_uguu), ("catbox", _up_catbox)]:
         try:
             url = (fn(path) or "").strip()
