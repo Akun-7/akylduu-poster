@@ -584,9 +584,13 @@ def main():
     page_id = os.environ.get("FB_PAGE_ID", "").strip()
     token = os.environ.get("FB_PAGE_TOKEN", "").strip()
 
-    mode = sys.argv[1] if len(sys.argv) > 1 else random.choice(["news", "story", "quote", "lesson"])
+    mode = sys.argv[1] if len(sys.argv) > 1 else random.choice(["story", "quote", "lesson"])
+    # News mode is retired (owner wants no Bitcoin/crypto content). The schedule still
+    # sends "news" for two slots, so remap it to an educational post instead.
+    if mode == "news":
+        mode = random.choice(["story", "quote", "lesson"])
     builders = {"news": gen_news, "story": gen_story, "quote": gen_quote, "lesson": gen_lesson}
-    build_fn = builders.get(mode, gen_news)
+    build_fn = builders.get(mode, gen_quote)
     log(f"=== Акылдуу Акча poster: start (mode={mode}) ===")
     if not wait_for_network():
         sys.exit(1)
