@@ -1,14 +1,10 @@
 name: Akylduu Akcha poster
 
 on:
-  schedule:
-    # GitHub cron is UTC. Owner is in Kyrgyzstan (UTC+6), so KGT = UTC + 6h.
-    # Minute :17 (not :00) — GitHub drops/delays on-the-hour schedules under load.
-    - cron: "17 3 * * *"    # 09:17 KGT — news
-    - cron: "17 6 * * *"    # 12:17 KGT — story
-    - cron: "17 9 * * *"    # 15:17 KGT — quote
-    - cron: "17 12 * * *"   # 18:17 KGT — lesson
-    - cron: "17 15 * * *"   # 21:17 KGT — news
+  # No GitHub `schedule:` — its free cron fired at random hours (often the middle of
+  # the night KGT). Precise timing now comes from the owner's laptop Task Scheduler jobs
+  # (\AIAgents\AkylduuPost-*), which fire workflow_dispatch at 18:00/20:00/21:00/22:00/00:00
+  # KGT, when the laptop is reliably on. The post still runs here, in the cloud.
   workflow_dispatch:
     inputs:
       mode:
