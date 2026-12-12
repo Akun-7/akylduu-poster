@@ -12,7 +12,7 @@ on:
         required: false
         default: "quote"
         type: choice
-        options: [quote, story, lesson, news]
+        options: [quote, story, lesson, kg, news]
 
 # Only one run at a time; let a run finish rather than cancelling it.
 concurrency:
